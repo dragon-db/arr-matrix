@@ -1,0 +1,66 @@
+# arr-matrix Docker Compose Configuration
+# 
+# Usage:
+#   docker-compose up -d
+#
+# Environment variables should be set in a .env file or passed via command line
+
+version: '3.8'
+
+services:
+  arr-matrix:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: arr-matrix
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # Server
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      
+      # Authentication
+      - AUTH_USERNAME=${AUTH_USERNAME:-admin}
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-changeme}
+      
+      # Prowlarr - Update with your actual values
+      - PROWLARR_URL=${PROWLARR_URL:-}
+      - PROWLARR_API_KEY=${PROWLARR_API_KEY:-}
+      
+      # Jackett - Update with your actual values
+      - JACKETT_URL=${JACKETT_URL:-}
+      - JACKETT_API_KEY=${JACKETT_API_KEY:-}
+      
+      # Radarr - Update with your actual values
+      - RADARR_URL=${RADARR_URL:-}
+      - RADARR_API_KEY=${RADARR_API_KEY:-}
+      
+      # Sonarr - Update with your actual values
+      - SONARR_URL=${SONARR_URL:-}
+      - SONARR_API_KEY=${SONARR_API_KEY:-}
+    
+    # If you're running arr services in other containers, you can use:
+    # networks:
+    #   - arr-network
+    # 
+    # And reference them by container name:
+    # - PROWLARR_URL=http://prowlarr:9696
+    # - RADARR_URL=http://radarr:7878
+    # - SONARR_URL=http://sonarr:8989
+    # - JACKETT_URL=http://jackett:9117
+
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+# Example network configuration if running with other arr containers
+# networks:
+#   arr-network:
+#     external: true
+

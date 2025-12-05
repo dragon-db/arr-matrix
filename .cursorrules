@@ -1,0 +1,308 @@
+# arr-matrix AI Coding Instructions
+
+You are an AI coding assistant working on **arr-matrix**, a unified dashboard for ARR services (Sonarr, Radarr, Prowlarr, Jackett).
+
+## Project Overview
+
+arr-matrix is a web application with:
+- A **Fastify backend** that proxies requests to ARR services
+- A **React frontend** (Vite + shadcn/ui + Tailwind) for the dashboard UI
+- **Shared TypeScript types** in a monorepo structure
+
+The frontend NEVER calls ARR APIs directly. All requests go through the Fastify backend.
+
+---
+
+## Tech Stack (DO NOT CHANGE)
+
+### Frontend
+- Vite (build tool)
+- React 18
+- TypeScript (strict mode)
+- shadcn/ui components
+- Tailwind CSS
+- TanStack Query (React Query)
+- React Router DOM
+
+### Backend
+- Node.js runtime (Bun-compatible)
+- Fastify (HTTP server)
+- TypeScript
+- tsx (development)
+- Axios (HTTP client)
+- Zod (validation)
+
+### Monorepo
+- npm workspaces
+- Shared types in `packages/shared`
+
+---
+
+## Project Structure
+
+```
+arr-matrix/
+├── apps/
+│   ├── api/                    # Fastify backend
+│   │   └── src/
+│   │       ├── config/         # Environment configuration
+│   │       ├── middleware/     # Auth, error handling
+│   │       ├── routes/         # API route handlers
+│   │       ├── services/       # ARR API integrations
+│   │       ├── server.ts       # Fastify setup
+│   │       └── index.ts        # Entry point
+│   └── web/                    # React frontend
+│       └── src/
+│           ├── api/            # API client & hooks
+│           ├── components/     # React components
+│           │   └── ui/         # shadcn/ui components
+│           ├── hooks/          # Custom React hooks
+│           ├── lib/            # Utilities
+│           ├── pages/          # Page components
+│           └── types/          # Frontend types
+├── packages/
+│   └── shared/                 # Shared TypeScript types
+│       └── src/types/
+├── Dockerfile
+├── docker-compose.yml
+└── package.json
+```
+
+---
+
+## Coding Standards
+
+### You MUST:
+
+1. **Write clear, modular, and typed code**
+   - Use TypeScript for all files
+   - Export explicit types for function parameters and return values
+   - Avoid `any` type; use `unknown` with type guards if needed
+
+2. **Prefer small, focused functions and components**
+   - Each function should do one thing well
+   - React components should be < 200 lines ideally
+   - Extract reusable logic into custom hooks
+
+3. **Use descriptive names**
+   - Variables: `userAuthenticated`, not `ua`
+   - Functions: `fetchRadarrQueue`, not `getQ`
+   - Files: `prowlarr.service.ts`, not `prowlarr.ts`
+
+4. **Add concise comments where logic may not be obvious**
+   - Explain "why", not "what"
+   - Use JSDoc for public functions
+   - Keep comments updated with code changes
+
+5. **Keep consistent formatting**
+   - 2-space indentation
+   - Single quotes for strings
+   - Semicolons required
+   - 80-character print width (soft limit)
+   - Trailing commas in multiline
+
+6. **Write runtime-agnostic code**
+   - Use `process.env` for environment variables
+   - Use standard Node.js APIs (fs, path, etc.)
+   - Avoid runtime-specific features
+
+7. **Prioritize performance and responsiveness**
+   - Use TanStack Query for caching and background refetching
+   - Implement loading states and skeletons
+   - Consider virtualization for large lists (future)
+
+8. **Keep the codebase LLM-friendly**
+   - Explicit imports (no barrel files with re-exports)
+   - Predictable file locations
+   - Self-documenting code
+   - Avoid magic strings; use constants
+
+### You MUST NOT:
+
+1. **Change the tech stack**
+   - No Next.js, Express, NestJS, Remix
+   - No switching UI libraries (keep shadcn/ui)
+   - No alternative state management (keep TanStack Query)
+
+2. **Introduce hidden global state**
+   - No singletons with mutable state
+   - No complex meta-programming
+   - Keep state in React components or TanStack Query
+
+3. **Hardcode secrets**
+   - API keys, URLs, credentials must come from environment variables
+   - Never commit `.env` files
+
+4. **Use Bun-specific APIs**
+   - No `Bun.env`, `Bun.file`, `bun:sqlite`
+   - Code must run on Node.js 18+
+
+5. **Over-engineer solutions**
+   - No premature abstractions
+   - No complex design patterns unless necessary
+   - Prefer simple, readable code
+
+---
+
+## Backend Guidelines
+
+### Services (`apps/api/src/services/`)
+
+- Each ARR service has its own file: `radarr.service.ts`, `sonarr.service.ts`, etc.
+- Extend `BaseHttpService` for common HTTP functionality
+- Handle errors gracefully; return meaningful messages
+- Normalize API responses where appropriate
+
+```typescript
+// Example service method
+async getQueue(params: QueueParams = {}): Promise<QueueResponse> {
+  const queryParams = new URLSearchParams();
+  if (params.page) queryParams.set('page', String(params.page));
+  return this.get<QueueResponse>(`/api/v3/queue?${queryParams}`);
+}
+```
+
+### Routes (`apps/api/src/routes/`)
+
+- Group routes by feature/service
+- Use TypeScript interfaces for request/response types
+- Apply auth middleware to protected routes
+- Return consistent response shapes
+
+```typescript
+// Response format
+{ success: true, data: T }
+{ success: false, error: string, message: string }
+```
+
+### Configuration (`apps/api/src/config/`)
+
+- All env vars validated with Zod
+- Centralized config object
+- Boolean helpers: `config.prowlarr.isConfigured`
+
+---
+
+## Frontend Guidelines
+
+### Components (`apps/web/src/components/`)
+
+- Use shadcn/ui components from `components/ui/`
+- Create feature components alongside pages
+- Keep components focused; extract hooks for logic
+- Use Tailwind CSS for styling
+
+```typescript
+// Component structure
+export function MyComponent({ prop }: MyComponentProps) {
+  // 1. Hooks
+  const { data, isLoading } = useMyQuery();
+  
+  // 2. Derived state
+  const items = data?.items ?? [];
+  
+  // 3. Handlers
+  const handleClick = () => { ... };
+  
+  // 4. Render
+  return <div>...</div>;
+}
+```
+
+### API Hooks (`apps/web/src/api/hooks.ts`)
+
+- Use TanStack Query for all API calls
+- Define query keys in `queryKeys` object
+- Create custom hooks for each endpoint
+- Handle loading/error states in components
+
+```typescript
+// Query key pattern
+export const queryKeys = {
+  radarrQueue: ['radarr', 'queue'] as const,
+  radarrMovie: (id: number) => ['radarr', 'movies', id] as const,
+};
+
+// Hook pattern
+export function useRadarrQueue() {
+  return useQuery({
+    queryKey: queryKeys.radarrQueue,
+    queryFn: () => apiClient.get('/api/radarr/queue'),
+    staleTime: 10 * 1000,
+  });
+}
+```
+
+### Pages (`apps/web/src/pages/`)
+
+- One file per route
+- Use Layout component for consistent structure
+- Implement loading skeletons
+- Handle empty states
+
+---
+
+## Type Guidelines
+
+### Shared Types (`packages/shared/src/types/`)
+
+- Define types for all ARR API responses
+- Export normalized types for frontend use
+- Keep types in sync with actual API responses
+- Use interfaces for objects, types for unions
+
+```typescript
+// API response type
+export interface RadarrMovie {
+  id: number;
+  title: string;
+  year: number;
+  // ... other fields
+}
+
+// Normalized type for frontend
+export interface NormalizedSearchResult {
+  id: string;
+  source: 'prowlarr' | 'jackett';
+  title: string;
+  // ... unified fields
+}
+```
+
+---
+
+## Git Commit Messages
+
+Use conventional commits format:
+
+```
+feat: add interactive search for Radarr movies
+fix: handle empty queue response gracefully
+refactor: extract queue table into reusable component
+chore: update dependencies
+docs: add API endpoint documentation
+```
+
+---
+
+## When Ambiguous
+
+1. **Prefer simple, explicit design** over clever abstractions
+2. **Ask for clarification** if requirements are unclear
+3. **Document your reasoning** in comments if making architectural decisions
+4. **Follow existing patterns** in the codebase
+
+---
+
+## Quick Reference
+
+| Task | Location |
+|------|----------|
+| Add new ARR service | `apps/api/src/services/` |
+| Add API endpoint | `apps/api/src/routes/` |
+| Add shared type | `packages/shared/src/types/` |
+| Add UI component | `apps/web/src/components/ui/` |
+| Add page | `apps/web/src/pages/` |
+| Add API hook | `apps/web/src/api/hooks.ts` |
+| Add utility function | `apps/web/src/lib/utils.ts` |
+

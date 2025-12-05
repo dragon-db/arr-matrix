@@ -1,0 +1,37 @@
+{
+  "name": "arr-matrix",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unified control panel for ARR services (Sonarr, Radarr, Prowlarr, Jackett)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run dev -w @arr-matrix/api",
+    "dev:web": "npm run dev -w @arr-matrix/web",
+    "build": "npm run build -w @arr-matrix/shared && npm run build -w @arr-matrix/api && npm run build -w @arr-matrix/web",
+    "build:api": "npm run build -w @arr-matrix/api",
+    "build:web": "npm run build -w @arr-matrix/web",
+    "start": "npm run start -w @arr-matrix/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "sonarr",
+    "radarr",
+    "prowlarr",
+    "jackett",
+    "arr",
+    "dashboard"
+  ],
+  "license": "MIT"
+}
+
