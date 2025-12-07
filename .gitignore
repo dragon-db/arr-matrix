@@ -32,3 +32,14 @@ coverage/
 *.tgz
 .cache/
 
+# TypeScript build info (incremental compilation cache)
+*.tsbuildinfo
+
+# Compiled Vite config files (generated from vite.config.ts)
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+
+# Cursor IDE - pasted images from AI conversations
+# These are stored with encoded Windows paths like: c__Users_..._images_image-*.png
+assets/c__*
+assets/*_workspaceStorage_*
