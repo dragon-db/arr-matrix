@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useSearch, useDownload, useConfig } from '@/api/hooks';
+import { useSearch, useDownload, useConfig, useProwlarrIndexers } from '@/api/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { NormalizedSearchResult } from '@arr-matrix/shared';
+import { IndexerSelector } from '@/components/IndexerSelector';
 
 type SortField = 'title' | 'size' | 'seeders' | 'age';
 type SortDirection = 'asc' | 'desc';
@@ -44,16 +45,30 @@ export function SearchPage() {
   const [sortField, setSortField] = useState<SortField>('seeders');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [filterIndexer, setFilterIndexer] = useState<string>('all');
+  const [selectedIndexerIds, setSelectedIndexerIds] = useState<number[]>([]);
 
   const { toast } = useToast();
   const { data: configData, isLoading: configLoading } = useConfig();
-  const { data, isLoading, isFetching, error } = useSearch(searchQuery, source, searchQuery.length > 0);
-  const downloadMutation = useDownload();
-
+  
   // Check which search services are configured
   const prowlarrConfigured = configData?.data?.services?.find(s => s.name === 'Prowlarr')?.isConfigured ?? false;
   const jackettConfigured = configData?.data?.services?.find(s => s.name === 'Jackett')?.isConfigured ?? false;
   const anySearchConfigured = prowlarrConfigured || jackettConfigured;
+  
+  const {
+    data: indexersData,
+    isLoading: indexersLoading,
+    error: indexersError,
+  } = useProwlarrIndexers(prowlarrConfigured);
+  const prowlarrIndexers = indexersData?.data ?? [];
+  const { data, isLoading, isFetching, error } = useSearch(
+    searchQuery,
+    source,
+    searchQuery.length > 0,
+    // Only pass indexerIds if Prowlarr is selected and we have selections
+    source === 'prowlarr' || source === 'all' ? selectedIndexerIds : undefined
+  );
+  const downloadMutation = useDownload();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,33 +210,56 @@ export function SearchPage() {
       </div>
 
       {/* Search Form */}
-      <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-4">
-        <div className="flex-1">
+      <form
+        onSubmit={handleSearch}
+        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-lg border bg-card p-2"
+      >
+        <div className="flex-1 w-full sm:w-auto min-w-0">
           <Input
             placeholder="Search for movies, shows, or releases..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full"
+            className="w-full border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 px-2 h-10"
           />
         </div>
-        <Select value={source} onValueChange={(v) => setSource(v as typeof source)}>
-          <SelectTrigger className="w-full sm:w-40">
-            <SelectValue placeholder="Source" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Sources</SelectItem>
-            {prowlarrConfigured && <SelectItem value="prowlarr">Prowlarr</SelectItem>}
-            {jackettConfigured && <SelectItem value="jackett">Jackett</SelectItem>}
-          </SelectContent>
-        </Select>
-        <Button type="submit" disabled={isLoading || !query.trim()}>
-          {isFetching ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Search className="h-4 w-4" />
+        
+        <div className="hidden sm:block h-6 w-px bg-border mx-1" />
+
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+          <Select value={source} onValueChange={(v) => setSource(v as typeof source)}>
+            <SelectTrigger className="w-full sm:w-[130px] border-0 shadow-none focus:ring-0 h-10 hover:bg-accent hover:text-accent-foreground transition-colors flex-shrink-0 bg-muted/50 sm:bg-transparent">
+              <SelectValue placeholder="Source" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Sources</SelectItem>
+              {prowlarrConfigured && <SelectItem value="prowlarr">Prowlarr</SelectItem>}
+              {jackettConfigured && <SelectItem value="jackett">Jackett</SelectItem>}
+            </SelectContent>
+          </Select>
+
+          {(source === 'prowlarr' || source === 'all') && prowlarrConfigured && (
+            <div className="flex items-center justify-center sm:justify-start bg-muted/50 sm:bg-transparent rounded-md">
+              <IndexerSelector
+                className="w-full sm:w-auto"
+                indexers={prowlarrIndexers}
+                selectedIndexerIds={selectedIndexerIds}
+                onSelectionChange={setSelectedIndexerIds}
+                disabled={isLoading}
+                isLoading={indexersLoading}
+                error={indexersError}
+              />
+            </div>
           )}
-          <span className="ml-2">Search</span>
-        </Button>
+          
+          <Button type="submit" disabled={isLoading || !query.trim()} className="col-span-2 sm:col-span-1 h-10 px-6 w-full sm:w-auto sm:ml-1">
+            {isFetching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Search className="h-4 w-4 mr-2" />
+            )}
+            Search
+          </Button>
+        </div>
       </form>
 
       {/* Error State */}
@@ -270,12 +308,12 @@ export function SearchPage() {
         <>
           {/* Filter Controls */}
           {sortedResults.length > 0 && (
-            <div className="flex flex-wrap gap-4 items-center">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card/50 px-3 py-2">
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Filter by indexer:</span>
                 <Select value={filterIndexer} onValueChange={setFilterIndexer}>
                   <SelectTrigger className="w-40">
-                    <SelectValue />
+                    <SelectValue placeholder="All Indexers" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Indexers</SelectItem>

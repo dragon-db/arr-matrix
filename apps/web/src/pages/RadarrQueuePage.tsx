@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/useToast';
 import { formatBytes, calculateProgress, formatTimeLeft } from '@/lib/utils';
-import { Trash2, RefreshCw, AlertCircle, Film } from 'lucide-react';
+import { Trash2, RefreshCw, Film } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/api/hooks';
 

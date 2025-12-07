@@ -8,7 +8,7 @@ import type {
   SearchResponse,
   HealthResponse,
   IndexersResponse,
-  NormalizedSearchResult,
+  ProwlarrIndexer,
 } from '@arr-matrix/shared';
 
 // Query keys
@@ -74,13 +74,21 @@ export function useConfig() {
 }
 
 // Search
-export function useSearch(query: string, source?: string, enabled = true) {
+export function useSearch(
+  query: string,
+  source?: string,
+  enabled = true,
+  indexerIds?: number[]
+) {
   return useQuery({
     queryKey: queryKeys.search(query, source),
-    queryFn: () =>
-      apiClient.get<SearchResponse>('/api/search', {
-        params: { query, source },
-      }),
+    queryFn: () => {
+      const params: Record<string, string | number | undefined> = { query, source };
+      if (indexerIds && indexerIds.length > 0) {
+        params.indexerIds = indexerIds.join(',');
+      }
+      return apiClient.get<SearchResponse>('/api/search', { params });
+    },
     enabled: enabled && query.length > 0,
     staleTime: 30 * 1000, // 30 seconds
   });
@@ -241,9 +249,8 @@ export function useIndexers() {
   return useQuery({
     queryKey: queryKeys.indexers,
     queryFn: async () => {
-      const [prowlarrRes, jackettRes] = await Promise.allSettled([
+      const [prowlarrRes] = await Promise.allSettled([
         apiClient.get<ApiResponse<unknown[]>>('/api/prowlarr/indexers'),
-        // Jackett indexers would go here if we had an endpoint
       ]);
 
       return {
@@ -252,6 +259,22 @@ export function useIndexers() {
       } as IndexersResponse;
     },
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+// Prowlarr Indexers (for search filtering)
+export function useProwlarrIndexers(enabled = true) {
+  return useQuery({
+    queryKey: ['prowlarr', 'indexers'],
+    queryFn: async () => {
+      const response = await apiClient.get<ApiResponse<ProwlarrIndexer[]>>(
+        '/api/prowlarr/indexers'
+      );
+      return response;
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    enabled,
+    retry: 1, // Only retry once on failure
   });
 }
 

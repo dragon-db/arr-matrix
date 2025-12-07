@@ -58,7 +58,7 @@ export function RadarrMoviesPage() {
   const [searchOpen, setSearchOpen] = useState(false);
 
   const { data: moviesData, isLoading } = useRadarrMovies();
-  const { data: searchData, isLoading: searchLoading, refetch: refetchSearch } = 
+  const { data: searchData, isLoading: searchLoading } = 
     useRadarrInteractiveSearch(selectedMovie?.id ?? 0, searchOpen && !!selectedMovie);
   const downloadMutation = useRadarrDownload();
   const { toast } = useToast();

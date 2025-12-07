@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from './ui/button';
@@ -60,7 +60,6 @@ const sonarrItems = [
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { logout, username } = useAuth();
-  const location = useLocation();
 
   return (
     <aside
