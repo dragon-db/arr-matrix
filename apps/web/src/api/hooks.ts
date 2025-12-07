@@ -9,6 +9,7 @@ import type {
   HealthResponse,
   IndexersResponse,
   ProwlarrIndexer,
+  JackettIndexer,
 } from '@arr-matrix/shared';
 
 // Query keys
@@ -16,7 +17,8 @@ export const queryKeys = {
   health: ['health'] as const,
   config: ['config'] as const,
   indexers: ['indexers'] as const,
-  search: (query: string, source?: string) => ['search', query, source] as const,
+  search: (query: string, source?: string, indexerIds?: number[], jackettIndexers?: string[]) => 
+    ['search', query, source, indexerIds?.join(',') ?? '', jackettIndexers?.join(',') ?? ''] as const,
   radarrQueue: ['radarr', 'queue'] as const,
   radarrMovies: ['radarr', 'movies'] as const,
   radarrMovie: (id: number) => ['radarr', 'movies', id] as const,
@@ -78,14 +80,19 @@ export function useSearch(
   query: string,
   source?: string,
   enabled = true,
-  indexerIds?: number[]
+  indexerIds?: number[],
+  jackettIndexers?: string[]
 ) {
   return useQuery({
-    queryKey: queryKeys.search(query, source),
+    // Include indexerIds and jackettIndexers in query key so changing them triggers a new search
+    queryKey: queryKeys.search(query, source, indexerIds, jackettIndexers),
     queryFn: () => {
       const params: Record<string, string | number | undefined> = { query, source };
       if (indexerIds && indexerIds.length > 0) {
         params.indexerIds = indexerIds.join(',');
+      }
+      if (jackettIndexers && jackettIndexers.length > 0) {
+        params.jackettIndexers = jackettIndexers.join(',');
       }
       return apiClient.get<SearchResponse>('/api/search', { params });
     },
@@ -269,6 +276,22 @@ export function useProwlarrIndexers(enabled = true) {
     queryFn: async () => {
       const response = await apiClient.get<ApiResponse<ProwlarrIndexer[]>>(
         '/api/prowlarr/indexers'
+      );
+      return response;
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    enabled,
+    retry: 1, // Only retry once on failure
+  });
+}
+
+// Jackett Indexers (for search filtering)
+export function useJackettIndexers(enabled = true) {
+  return useQuery({
+    queryKey: ['jackett', 'indexers'],
+    queryFn: async () => {
+      const response = await apiClient.get<ApiResponse<JackettIndexer[]>>(
+        '/api/jackett/indexers'
       );
       return response;
     },

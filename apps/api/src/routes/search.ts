@@ -13,7 +13,8 @@ import { JackettService } from '../services/jackett.service.js';
 interface SearchQuery {
   query?: string;
   source?: 'prowlarr' | 'jackett' | 'all';
-  indexerIds?: string;
+  indexerIds?: string; // Comma-separated Prowlarr indexer IDs (numbers)
+  jackettIndexers?: string; // Comma-separated Jackett indexer IDs (strings)
   categories?: string;
   limit?: string;
 }
@@ -22,7 +23,8 @@ interface SearchQuery {
 interface SearchParams {
   query: string;
   source?: 'prowlarr' | 'jackett' | 'all';
-  indexerIds?: string[];
+  indexerIds?: string[]; // Prowlarr indexer IDs
+  jackettIndexers?: string[]; // Jackett indexer IDs
   categories?: number[];
   limit?: number;
 }
@@ -58,7 +60,7 @@ export async function searchRoutes(server: FastifyInstance): Promise<void> {
       request: FastifyRequest<{ Querystring: SearchQuery }>,
       reply: FastifyReply
     ) => {
-      const { query, source = 'all', indexerIds, categories, limit } = request.query;
+      const { query, source = 'all', indexerIds, jackettIndexers, categories, limit } = request.query;
 
       if (!query) {
         return reply.status(400).send({
@@ -72,6 +74,7 @@ export async function searchRoutes(server: FastifyInstance): Promise<void> {
         query,
         source,
         indexerIds: indexerIds ? indexerIds.split(',') : undefined,
+        jackettIndexers: jackettIndexers ? jackettIndexers.split(',') : undefined,
         categories: categories ? categories.split(',').map(Number) : undefined,
         limit: limit ? Number(limit) : undefined,
       };
@@ -138,7 +141,9 @@ export async function searchRoutes(server: FastifyInstance): Promise<void> {
           const jackett = new JackettService();
           const jackettResults = await jackett.search({
             query: searchParams.query,
-            indexers: searchParams.indexerIds?.map(String),
+            indexers: searchParams.jackettIndexers && searchParams.jackettIndexers.length > 0 
+              ? searchParams.jackettIndexers 
+              : undefined, // If no indexers specified, search all
             categories: searchParams.categories,
           });
           results.push(...jackettResults);

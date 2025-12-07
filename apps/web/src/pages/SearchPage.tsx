@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useSearch, useDownload, useConfig, useProwlarrIndexers } from '@/api/hooks';
+import { useSearch, useDownload, useConfig, useProwlarrIndexers, useJackettIndexers } from '@/api/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/useToast';
-import { formatBytes, formatAge } from '@/lib/utils';
+import { formatBytes, formatAge, cn } from '@/lib/utils';
 import {
   Search,
   Download,
@@ -45,7 +45,8 @@ export function SearchPage() {
   const [sortField, setSortField] = useState<SortField>('seeders');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [filterIndexer, setFilterIndexer] = useState<string>('all');
-  const [selectedIndexerIds, setSelectedIndexerIds] = useState<number[]>([]);
+  const [selectedProwlarrIds, setSelectedProwlarrIds] = useState<number[]>([]);
+  const [selectedJackettIds, setSelectedJackettIds] = useState<string[]>([]);
 
   const { toast } = useToast();
   const { data: configData, isLoading: configLoading } = useConfig();
@@ -56,17 +57,27 @@ export function SearchPage() {
   const anySearchConfigured = prowlarrConfigured || jackettConfigured;
   
   const {
-    data: indexersData,
-    isLoading: indexersLoading,
-    error: indexersError,
+    data: prowlarrIndexersData,
+    isLoading: prowlarrIndexersLoading,
+    error: prowlarrIndexersError,
   } = useProwlarrIndexers(prowlarrConfigured);
-  const prowlarrIndexers = indexersData?.data ?? [];
+  const prowlarrIndexers = prowlarrIndexersData?.data ?? [];
+
+  const {
+    data: jackettIndexersData,
+    isLoading: jackettIndexersLoading,
+    error: jackettIndexersError,
+  } = useJackettIndexers(jackettConfigured);
+  const jackettIndexers = jackettIndexersData?.data ?? [];
+
   const { data, isLoading, isFetching, error } = useSearch(
     searchQuery,
     source,
     searchQuery.length > 0,
     // Only pass indexerIds if Prowlarr is selected and we have selections
-    source === 'prowlarr' || source === 'all' ? selectedIndexerIds : undefined
+    (source === 'prowlarr' || source === 'all') && selectedProwlarrIds.length > 0 ? selectedProwlarrIds : undefined,
+    // Only pass jackettIndexers if Jackett is selected and we have selections
+    (source === 'jackett' || source === 'all') && selectedJackettIds.length > 0 ? selectedJackettIds : undefined
   );
   const downloadMutation = useDownload();
 
@@ -237,19 +248,23 @@ export function SearchPage() {
             </SelectContent>
           </Select>
 
-          {(source === 'prowlarr' || source === 'all') && prowlarrConfigured && (
+          {((source === 'prowlarr' || source === 'all') && prowlarrConfigured) || 
+           ((source === 'jackett' || source === 'all') && jackettConfigured) ? (
             <div className="flex items-center justify-center sm:justify-start bg-muted/50 sm:bg-transparent rounded-md">
               <IndexerSelector
                 className="w-full sm:w-auto"
-                indexers={prowlarrIndexers}
-                selectedIndexerIds={selectedIndexerIds}
-                onSelectionChange={setSelectedIndexerIds}
+                prowlarrIndexers={prowlarrConfigured ? prowlarrIndexers : undefined}
+                jackettIndexers={jackettConfigured ? jackettIndexers : undefined}
+                selectedProwlarrIds={selectedProwlarrIds}
+                selectedJackettIds={selectedJackettIds}
+                onProwlarrSelectionChange={setSelectedProwlarrIds}
+                onJackettSelectionChange={setSelectedJackettIds}
                 disabled={isLoading}
-                isLoading={indexersLoading}
-                error={indexersError}
+                isLoading={prowlarrIndexersLoading || jackettIndexersLoading}
+                error={prowlarrIndexersError || jackettIndexersError}
               />
             </div>
-          )}
+          ) : null}
           
           <Button type="submit" disabled={isLoading || !query.trim()} className="col-span-2 sm:col-span-1 h-10 px-6 w-full sm:w-auto sm:ml-1">
             {isFetching ? (
@@ -398,32 +413,115 @@ export function SearchPage() {
                   ))
                 ) : sortedResults.length > 0 ? (
                   sortedResults.map((result) => (
-                    <TableRow key={`${result.source}-${result.id}`}>
+                    <TableRow 
+                      key={`${result.source}-${result.id}`}
+                      className={cn(
+                        "transition-all duration-200 hover:backdrop-blur-sm",
+                        result.source === 'prowlarr' && "hover:bg-orange-500/5 border-l-2 border-l-orange-500/30",
+                        result.source === 'jackett' && "hover:bg-slate-500/5 border-l-2 border-l-slate-500/30"
+                      )}
+                    >
                       <TableCell>
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1.5">
                           <span className="font-medium break-all line-clamp-3" title={result.title}>
                             {result.title}
                           </span>
                           <div className="flex flex-wrap gap-1.5">
-                            <Badge variant="outline" className="text-xs">
+                            {/* Source badge with glassmorphism */}
+                            <span 
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium",
+                                "backdrop-blur-sm transition-all duration-200",
+                                result.source === 'prowlarr' && [
+                                  "bg-gradient-to-r from-orange-500/15 to-amber-500/10",
+                                  "border border-orange-500/25",
+                                  "text-orange-400",
+                                  "shadow-[0_0_8px_rgba(249,115,22,0.15)]"
+                                ],
+                                result.source === 'jackett' && [
+                                  "bg-gradient-to-r from-slate-500/15 to-zinc-500/10",
+                                  "border border-slate-500/25",
+                                  "text-slate-400",
+                                  "shadow-[0_0_8px_rgba(100,116,139,0.15)]"
+                                ]
+                              )}
+                            >
+                              <span 
+                                className={cn(
+                                  "w-1.5 h-1.5 rounded-full",
+                                  result.source === 'prowlarr' && "bg-orange-500 shadow-[0_0_4px_rgba(249,115,22,0.8)]",
+                                  result.source === 'jackett' && "bg-slate-400 shadow-[0_0_4px_rgba(148,163,184,0.8)]"
+                                )}
+                              />
                               {result.source}
-                            </Badge>
-                            <Badge 
-                              variant={result.protocol === 'torrent' ? 'default' : 'secondary'} 
-                              className="text-xs"
+                            </span>
+                            {/* Protocol badge with glassmorphism */}
+                            <span 
+                              className={cn(
+                                "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium",
+                                "backdrop-blur-sm border transition-all duration-200",
+                                result.protocol === 'torrent' && [
+                                  "bg-gradient-to-r from-emerald-500/15 to-green-500/10",
+                                  "border-emerald-500/25",
+                                  "text-emerald-400",
+                                  "shadow-[0_0_8px_rgba(16,185,129,0.15)]"
+                                ],
+                                result.protocol === 'usenet' && [
+                                  "bg-gradient-to-r from-blue-500/15 to-cyan-500/10",
+                                  "border-blue-500/25",
+                                  "text-blue-400",
+                                  "shadow-[0_0_8px_rgba(59,130,246,0.15)]"
+                                ]
+                              )}
                             >
                               {result.protocol}
-                            </Badge>
+                            </span>
+                            {/* Category badge with glassmorphism */}
                             {result.category && (
-                              <Badge variant="secondary" className="text-xs">
+                              <span 
+                                className={cn(
+                                  "inline-flex items-center px-2 py-0.5 rounded text-xs",
+                                  "backdrop-blur-sm transition-all duration-200",
+                                  "bg-gradient-to-r from-violet-500/10 to-purple-500/5",
+                                  "border border-violet-500/20",
+                                  "text-violet-400/90",
+                                  "shadow-[0_0_6px_rgba(139,92,246,0.1)]"
+                                )}
+                              >
                                 {result.category}
-                              </Badge>
+                              </span>
                             )}
                           </div>
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm">{result.indexerName}</span>
+                        <div 
+                          className={cn(
+                            "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm",
+                            "backdrop-blur-sm transition-all duration-200",
+                            result.source === 'prowlarr' && [
+                              "bg-gradient-to-r from-orange-500/10 to-amber-500/5",
+                              "border border-orange-500/20",
+                              "shadow-[0_0_12px_rgba(249,115,22,0.12)]",
+                              "text-orange-100"
+                            ],
+                            result.source === 'jackett' && [
+                              "bg-gradient-to-r from-slate-500/10 to-zinc-500/5",
+                              "border border-slate-500/20",
+                              "shadow-[0_0_12px_rgba(100,116,139,0.12)]",
+                              "text-slate-100"
+                            ]
+                          )}
+                        >
+                          <span 
+                            className={cn(
+                              "w-2 h-2 rounded-full animate-pulse",
+                              result.source === 'prowlarr' && "bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.7)]",
+                              result.source === 'jackett' && "bg-slate-400 shadow-[0_0_8px_rgba(148,163,184,0.7)]"
+                            )}
+                          />
+                          <span className="truncate max-w-[120px] font-medium">{result.indexerName}</span>
+                        </div>
                       </TableCell>
                       <TableCell>
                         <span className="text-sm whitespace-nowrap">
