@@ -33,6 +33,8 @@ import {
   Settings,
   FolderDown,
   Magnet,
+  Filter,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { NormalizedSearchResult } from '@arr-matrix/shared';
@@ -48,6 +50,7 @@ export function SearchPage() {
   const [sortField, setSortField] = useState<SortField>('seeders');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [filterIndexer, setFilterIndexer] = useState<string>('all');
+  const [filterText, setFilterText] = useState('');
   const [selectedProwlarrIds, setSelectedProwlarrIds] = useState<number[]>([]);
   const [selectedJackettIds, setSelectedJackettIds] = useState<string[]>([]);
 
@@ -188,6 +191,15 @@ export function SearchPage() {
       results = results.filter((r) => r.indexerName === filterIndexer);
     }
 
+    // Filter by text (title search)
+    if (filterText.trim()) {
+      const searchTerms = filterText.toLowerCase().trim().split(/\s+/);
+      results = results.filter((r) => {
+        const title = r.title.toLowerCase();
+        return searchTerms.every((term) => title.includes(term));
+      });
+    }
+
     // Sort
     return [...results].sort((a, b) => {
       let comparison = 0;
@@ -207,7 +219,7 @@ export function SearchPage() {
       }
       return sortDirection === 'asc' ? comparison : -comparison;
     });
-  }, [data?.results, sortField, sortDirection, filterIndexer]);
+  }, [data?.results, sortField, sortDirection, filterIndexer, filterText]);
 
   // Show configuration warning if no search services configured
   if (!configLoading && !anySearchConfigured) {
@@ -376,26 +388,48 @@ export function SearchPage() {
       {searchQuery && !error && (
         <>
           {/* Filter Controls */}
-          {sortedResults.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card/50 px-3 py-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">Filter by indexer:</span>
-                <Select value={filterIndexer} onValueChange={setFilterIndexer}>
-                  <SelectTrigger className="w-40">
-                    <SelectValue placeholder="All Indexers" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Indexers</SelectItem>
-                    {indexers.map((indexer) => (
-                      <SelectItem key={indexer} value={indexer}>
-                        {indexer}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+          {(data?.results?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border bg-card/50 px-2 py-1.5">
+              {/* Quick search filter */}
+              <div className="relative flex-1 min-w-[140px] max-w-[280px]">
+                <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Filter..."
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  className="pl-7 pr-7 h-8 text-sm"
+                />
+                {filterText && (
+                  <button
+                    onClick={() => setFilterText('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    aria-label="Clear filter"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
-              <div className="text-sm text-muted-foreground">
-                Showing {sortedResults.length} of {data?.total ?? 0} results
+
+              {/* Indexer filter */}
+              <Select value={filterIndexer} onValueChange={setFilterIndexer}>
+                <SelectTrigger className="w-[130px] h-8 text-sm">
+                  <SelectValue placeholder="All Indexers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Indexers</SelectItem>
+                  {indexers.map((indexer) => (
+                    <SelectItem key={indexer} value={indexer}>
+                      {indexer}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* Results count */}
+              <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="tabular-nums font-medium text-foreground">{sortedResults.length}</span>
+                <span>/</span>
+                <span className="tabular-nums">{data?.total ?? 0}</span>
               </div>
             </div>
           )}
