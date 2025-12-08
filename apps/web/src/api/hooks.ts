@@ -113,6 +113,16 @@ export function useDownload() {
   });
 }
 
+// Jackett blackhole download mutation
+export function useJackettBlackholeDownload() {
+  return useMutation({
+    mutationFn: (blackholeUrl: string) =>
+      apiClient.post<{ success: boolean; message: string }>('/api/jackett/blackhole', {
+        blackholeUrl,
+      }),
+  });
+}
+
 // Radarr Queue
 export function useRadarrQueue() {
   return useQuery({

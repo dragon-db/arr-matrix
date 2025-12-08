@@ -34,7 +34,8 @@ interface JackettSearchResultResponse {
   Peers?: number;
   Link?: string;
   MagnetUri?: string;
-  Comments?: string; // Details page URL
+  Details?: string; // External indexer page URL
+  BlackholeLink?: string; // Blackhole download URL (null if blackhole not configured)
   InfoHash?: string;
   Category?: number[];
   Files?: number;
@@ -235,11 +236,70 @@ export class JackettService {
       protocol: 'torrent',
       downloadUrl: item.Link,
       magnetUrl: item.MagnetUri,
-      infoUrl: item.Comments, // Comments field contains the details page URL
+      infoUrl: item.Details || undefined, // Details field contains external indexer page URL
+      blackholeUrl: item.BlackholeLink || undefined, // Blackhole download URL
       infoHash: item.InfoHash,
       category: item.CategoryDesc,
       age,
       ageHours,
     };
+  }
+
+  /**
+   * Trigger blackhole download by calling Jackett's BlackholeLink URL
+   * This is a self-contained URL that saves the .torrent to blackhole directory
+   * Response: { "result": "success" } on success
+   */
+  async downloadToBlackhole(blackholeUrl: string): Promise<{ success: boolean; message: string }> {
+    try {
+      // Simple GET request - everything is baked into the URL (including API key)
+      const response = await axios.get<{ result?: string }>(blackholeUrl, {
+        timeout: 30000,
+        validateStatus: (status) => status < 500,
+      });
+
+      if (response.status === 200 && response.data?.result === 'success') {
+        return {
+          success: true,
+          message: 'Torrent saved to blackhole directory',
+        };
+      } else if (response.status === 200) {
+        // Got 200 but unexpected response format
+        return {
+          success: true,
+          message: 'Blackhole request completed',
+        };
+      } else if (response.status === 401 || response.status === 403) {
+        return {
+          success: false,
+          message: 'Authentication failed',
+        };
+      } else {
+        return {
+          success: false,
+          message: `Request failed with status ${response.status}`,
+        };
+      }
+    } catch (error) {
+      let errorMessage = 'Failed to save to blackhole';
+      if (axios.isAxiosError(error)) {
+        if (error.code === 'ECONNABORTED') {
+          errorMessage = 'Request timed out';
+        } else if (error.code === 'ECONNREFUSED') {
+          errorMessage = 'Could not connect to Jackett';
+        } else if (error.response) {
+          errorMessage = `Request failed: ${error.response.status}`;
+        } else {
+          errorMessage = error.message;
+        }
+      } else if (error instanceof Error) {
+        errorMessage = error.message;
+      }
+
+      return {
+        success: false,
+        message: errorMessage,
+      };
+    }
   }
 }

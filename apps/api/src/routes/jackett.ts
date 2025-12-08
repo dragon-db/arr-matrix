@@ -16,6 +16,11 @@ interface SearchQuery {
   limit?: string;
 }
 
+/** Blackhole download request body */
+interface BlackholeDownloadBody {
+  blackholeUrl: string;
+}
+
 /** Internal search params */
 interface JackettSearchParams {
   query?: string;
@@ -100,6 +105,43 @@ export async function jackettRoutes(server: FastifyInstance): Promise<void> {
         data: results,
         total: results.length,
       });
+    }
+  );
+
+  /**
+   * Download torrent to blackhole directory
+   * POST /api/jackett/blackhole
+   * Calls Jackett's BlackholeLink URL to save torrent to blackhole directory
+   */
+  server.post<{ Body: BlackholeDownloadBody }>(
+    '/blackhole',
+    { ...auth },
+    async (request: FastifyRequest<{ Body: BlackholeDownloadBody }>, reply: FastifyReply) => {
+      const { blackholeUrl } = request.body;
+
+      if (!blackholeUrl) {
+        return reply.status(400).send({
+          success: false,
+          error: 'Bad Request',
+          message: 'blackholeUrl is required',
+        });
+      }
+
+      const jackett = new JackettService();
+      const result = await jackett.downloadToBlackhole(blackholeUrl);
+
+      if (result.success) {
+        return reply.send({
+          success: true,
+          message: result.message,
+        });
+      } else {
+        return reply.status(500).send({
+          success: false,
+          error: 'Download Failed',
+          message: result.message,
+        });
+      }
     }
   );
 }

@@ -37,6 +37,7 @@ export interface NormalizedSearchResult {
   downloadUrl?: string;
   magnetUrl?: string;
   infoUrl?: string;
+  blackholeUrl?: string; // Jackett blackhole download URL
   commentUrl?: string;
   posterUrl?: string;
   

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useSearch, useDownload, useConfig, useProwlarrIndexers, useJackettIndexers } from '@/api/hooks';
+import { useSearch, useDownload, useConfig, useProwlarrIndexers, useJackettIndexers, useJackettBlackholeDownload } from '@/api/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -20,6 +20,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/useToast';
 import { formatBytes, formatAge, cn } from '@/lib/utils';
 import {
@@ -30,6 +31,8 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Settings,
+  FolderDown,
+  Magnet,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { NormalizedSearchResult } from '@arr-matrix/shared';
@@ -80,6 +83,7 @@ export function SearchPage() {
     (source === 'jackett' || source === 'all') && selectedJackettIds.length > 0 ? selectedJackettIds : undefined
   );
   const downloadMutation = useDownload();
+  const blackholeMutation = useJackettBlackholeDownload();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +109,56 @@ export function SearchPage() {
         variant: 'destructive',
         title: 'Download failed',
         description: 'Failed to send release to download client',
+      });
+    }
+  };
+
+  const handleBlackholeDownload = async (result: NormalizedSearchResult) => {
+    if (!result.blackholeUrl) {
+      toast({
+        variant: 'destructive',
+        title: 'No blackhole URL',
+        description: 'Blackhole is not configured in Jackett for this indexer',
+      });
+      return;
+    }
+
+    try {
+      await blackholeMutation.mutateAsync(result.blackholeUrl);
+      toast({
+        title: 'Sent to Blackhole',
+        description: 'Torrent file saved to blackhole directory',
+      });
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Blackhole failed',
+        description: 'Failed to save torrent to blackhole directory',
+      });
+    }
+  };
+
+  const handleCopyMagnet = async (result: NormalizedSearchResult) => {
+    if (!result.magnetUrl) {
+      toast({
+        variant: 'destructive',
+        title: 'No magnet URL',
+        description: 'This release does not have a magnet link',
+      });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(result.magnetUrl);
+      toast({
+        title: 'Copied to clipboard',
+        description: 'Magnet link copied successfully',
+      });
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Copy failed',
+        description: 'Failed to copy magnet link to clipboard',
       });
     }
   };
@@ -395,7 +449,7 @@ export function SearchPage() {
                       <ArrowUpDown className="ml-2 h-4 w-4" />
                     </Button>
                   </TableHead>
-                  <TableHead className="w-[100px]">Actions</TableHead>
+                  <TableHead className="w-[160px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -545,33 +599,125 @@ export function SearchPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleDownload(result)}
-                            disabled={downloadMutation.isPending}
-                            title="Download"
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
-                          {result.infoUrl && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              asChild
-                              title="View info"
-                            >
-                              <a
-                                href={result.infoUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                              </a>
-                            </Button>
-                          )}
-                        </div>
+                        <TooltipProvider delayDuration={300}>
+                          <div className="flex gap-1">
+                            {/* Download to client (Prowlarr only) */}
+                            {result.source === 'prowlarr' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleDownload(result)}
+                                    disabled={downloadMutation.isPending}
+                                    className={cn(
+                                      "h-8 w-8 p-0 transition-all duration-200",
+                                      "backdrop-blur-sm",
+                                      "bg-gradient-to-r from-blue-500/10 to-cyan-500/5",
+                                      "border border-blue-500/20",
+                                      "hover:from-blue-500/20 hover:to-cyan-500/10",
+                                      "hover:border-blue-500/40",
+                                      "hover:shadow-[0_0_12px_rgba(59,130,246,0.3)]"
+                                    )}
+                                  >
+                                    <Download className="h-4 w-4 text-blue-400" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Send to download client</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+
+                            {/* Blackhole download (Jackett only, when blackhole configured) */}
+                            {result.source === 'jackett' && result.blackholeUrl && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleBlackholeDownload(result)}
+                                    disabled={blackholeMutation.isPending}
+                                    className={cn(
+                                      "h-8 w-8 p-0 transition-all duration-200",
+                                      "backdrop-blur-sm",
+                                      "bg-gradient-to-r from-amber-500/10 to-yellow-500/5",
+                                      "border border-amber-500/20",
+                                      "hover:from-amber-500/20 hover:to-yellow-500/10",
+                                      "hover:border-amber-500/40",
+                                      "hover:shadow-[0_0_12px_rgba(245,158,11,0.3)]"
+                                    )}
+                                  >
+                                    <FolderDown className="h-4 w-4 text-amber-400" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Save to blackhole</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+
+                            {/* Copy magnet link */}
+                            {result.magnetUrl && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleCopyMagnet(result)}
+                                    className={cn(
+                                      "h-8 w-8 p-0 transition-all duration-200",
+                                      "backdrop-blur-sm",
+                                      "bg-gradient-to-r from-purple-500/10 to-pink-500/5",
+                                      "border border-purple-500/20",
+                                      "hover:from-purple-500/20 hover:to-pink-500/10",
+                                      "hover:border-purple-500/40",
+                                      "hover:shadow-[0_0_12px_rgba(168,85,247,0.3)]"
+                                    )}
+                                  >
+                                    <Magnet className="h-4 w-4 text-purple-400" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Copy magnet link</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+
+                            {/* External link */}
+                            {result.infoUrl && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    asChild
+                                    className={cn(
+                                      "h-8 w-8 p-0 transition-all duration-200",
+                                      "backdrop-blur-sm",
+                                      "bg-gradient-to-r from-emerald-500/10 to-green-500/5",
+                                      "border border-emerald-500/20",
+                                      "hover:from-emerald-500/20 hover:to-green-500/10",
+                                      "hover:border-emerald-500/40",
+                                      "hover:shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+                                    )}
+                                  >
+                                    <a
+                                      href={result.infoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      <ExternalLink className="h-4 w-4 text-emerald-400" />
+                                    </a>
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>View on indexer site</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
+                        </TooltipProvider>
                       </TableCell>
                     </TableRow>
                   ))
